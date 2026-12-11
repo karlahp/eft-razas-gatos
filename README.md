@@ -1,189 +1,213 @@
-# Clasificación automática de razas de gatos con redes neuronales: de la MLP y la CNN al transfer learning
+# Pipeline de clasificación de razas de gatos similares
 
-**Evaluación Final Transversal · TLY1102 Técnicas Avanzadas de Machine Learning I · Duoc UC**
-**Autores:** Karla Hoch y Sebastián Huaiquimilla · **Docente:** Ignacio Meza
+**Evaluación Final Transversal (EFT) – Técnicas Avanzadas de Machine Learning**
 
-[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/karlahp/eft-razas-gatos/blob/main/notebooks/EFT_Pipeline_Razas_Gatos.ipynb)
-
-Este repositorio contiene un pipeline de aprendizaje profundo que clasifica cinco razas de gatos visualmente parecidas a partir de una fotografía. Compara tres enfoques (una MLP, una CNN y un modelo con transfer learning) con el mismo protocolo de validación.
+| | |
+|---|---|
+| **Autores** | Karla Hoch · Sebastián Huaiquimilla |
+| **Docente** | Ignacio Meza |
+| **Fecha** | 11-12-2026 |
+| **Dataset** | [Oxford-IIIT Pet](https://www.robots.ox.ac.uk/~vgg/data/pets/) |
+| **Notebook principal** | [`notebooks/EFT_Pipeline_Razas_Gatos.ipynb`](notebooks/EFT_Pipeline_Razas_Gatos.ipynb) |
 
 ---
 
-## 1. Descripción del problema de negocio
+## 1. Descripción del proyecto
 
-Una clínica veterinaria quiere agilizar el registro de sus pacientes. A partir de una fotografía de un gato, el sistema propone su **raza** para prellenar la ficha clínica, y el personal confirma o corrige. Es una herramienta de **apoyo con revisión humana obligatoria**, no una decisión automática ni un diagnóstico.
+¿Puede un pipeline de aprendizaje profundo clasificar razas de gatos a partir de imágenes?
 
-## 2. Objetivos del proyecto
+Este proyecto desarrolla y evalúa un pipeline completo para clasificar **cinco razas de gatos visualmente parecidas** (Birman, Ragdoll, Siamese, Persian y Maine Coon), pensado como **herramienta de apoyo al registro veterinario** que facilite una primera identificación (siempre con confirmación humana).
 
-1. Construir un pipeline modular y reproducible: carga de datos, EDA, preprocesamiento, modelos, regularización, validación cruzada, optimización, evaluación final y auditoría.
-2. Evaluar cada configuración con validación cruzada estratificada de 5 folds, reportando media ± desviación estándar.
-3. Comparar una MLP, una CNN y un modelo con transfer learning (EfficientNetB0), y justificar cuál es el mejor.
-4. Evaluar si el transfer learning supera el límite que imponen los pocos datos por raza (unas 125 imágenes de entrenamiento por raza).
-5. Analizar los errores del modelo y dejar evidencia de su funcionamiento sobre imágenes de prueba.
+El EFT continúa el trabajo de la EP3, donde se comparó una MLP con una CNN (F1 macro cercano a 0,40). En esta etapa se agregan dos mejoras:
 
-## 3. KPIs
+1. **Transfer learning:** EfficientNetB0 preentrenada en ImageNet, con base congelada y cabeza de clasificación propia.
+2. **Evaluación más profunda del modelo:** predicciones sobre imágenes de prueba, análisis de errores y revisión de la distribución del dataset.
 
-| KPI | Meta | Tipo | Origen de la meta |
-|---|---|---|---|
-| F1 macro en prueba | ≥ 0,40 | Principal | El doble del azar (0,20 con 5 razas balanceadas) |
-| Recall de la raza peor reconocida | ≥ 0,20 | Secundario | Nivel del azar para cada raza |
-| Accuracy | Sin meta | Complementaria | Referencia |
+### KPIs
 
-Las metas son umbrales técnicos de referencia, mantenidos desde las entregas anteriores para poder comparar. No se derivaron de un costo ni de un beneficio medido en la clínica.
-
-## 4. Fuentes de datos
-
-**Oxford-IIIT Pet Dataset** (Parkhi et al., 2012): 7.349 imágenes de 37 razas de perros y gatos, con variabilidad de iluminación, postura y fondo, y máscaras del animal. El notebook lo descarga automáticamente desde el sitio oficial del Oxford VGG (ver `data/README.md`). Los pesos preentrenados de **EfficientNetB0** provienen de ImageNet (incluidos en Keras).
-
-## 5. Preparación y análisis exploratorio de los datos (EDA)
-
-### Variante propia del problema
-
-| Elemento | Decisión |
+| KPI | Meta |
 |---|---|
-| Clases | 5 razas de gatos parecidas: Birman, Ragdoll, Siamese, Persian y Maine_Coon |
-| Reducción controlada | 184 imágenes por raza, 920 en total |
-| Semilla | 2604 para la partición y los folds; semillas 101 a 105 para el entrenamiento final |
-| Partición | 138 imágenes de prueba (15%) separadas antes de cualquier análisis; 782 de desarrollo con validación cruzada de 5 folds (≈625 entrenan y ≈157 validan por fold) |
-| Evaluación final | 644 entrenamiento, 138 validación (solo para Early Stopping) y 138 prueba |
+| F1 macro (test) | ≥ 0,40 |
+| Recall mínimo (peor raza) | ≥ 0,20 |
+| Accuracy | Métrica complementaria |
 
-### Hallazgos del EDA
-Clases balanceadas; variaciones de pose, iluminación y fondo; sin imágenes dañadas, duplicados ni datos faltantes.
+El azar con 5 razas balanceadas equivale a una accuracy de 0,20.
 
-### Transformaciones
-- **MLP y CNN:** redimensionado a 64x64 píxeles RGB y escala 0–1, con estadísticas calculadas solo con el entrenamiento (sin filtración hacia validación ni prueba).
-- **Transfer learning:** redimensionado a 224x224 píxeles; EfficientNetB0 incluye su propia normalización.
-- **Aumento de datos** (volteos, rotaciones pequeñas y desplazamientos, solo en entrenamiento): se probó en la MLP y la CNN; la CNN final quedó sin aumento. El transfer learning no usa aumento.
+---
 
-## 6. Metodología (CRISP-DM)
+## 2. Dataset y variante propia
 
-| Fase | Qué se hizo | Sección del notebook |
-|---|---|---|
-| Comprensión del negocio | Problema, objetivos y KPIs | 1 |
-| Comprensión de los datos | Carga, balance, ejemplos, calidad y cifras por partición | 2, 5 y 6.1 |
-| Preparación de los datos | Muestreo, prueba separada, folds, tensores a 64 px y características a 224 px | 3, 4, 6 y 7b |
-| Modelado | MLP, CNN y transfer learning | 7 y 7b |
-| Evaluación | Validación cruzada, optimización, prueba final, auditoría, explicabilidad y comparación | 8 a 14 |
-| Despliegue (propuesta) | Uso con abstención y revisión humana | 14 a 16 |
+- **Oxford-IIIT Pet:** 7.349 imágenes anotadas de 37 razas de perros y gatos. Incluye *trimaps* (animal, fondo y borde), que se usan en la auditoría de explicabilidad.
+- **Variante propia:** 10 razas de gatos divididas en dos subconjuntos, con **184 imágenes por raza**:
+  - **PARECIDAS:** Birman, Ragdoll, Siamese, Persian, Maine Coon (**subconjunto principal de los experimentos**).
+  - **DISTINTAS:** Bombay, Sphynx, Russian Blue, Bengal, Abyssinian.
+- **Subconjunto de trabajo (PARECIDAS):** 920 imágenes → 782 de desarrollo (validación cruzada) y 138 de prueba, con partición estratificada 70 / 15 / 15 (semilla 2604). El conjunto de prueba se reservó antes de cualquier análisis.
+- **Calidad de datos:** clases balanceadas, sin imágenes dañadas, duplicadas ni datos faltantes.
+
+> El dataset **no está incluido en el repositorio**. El notebook lo descarga automáticamente desde el sitio oficial del Oxford VGG (ver `data/README.md`).
+
+---
+
+## 3. Metodología (CRISP-DM)
 
 ![Metodología CRISP-DM](images/06_crisp_dm.png)
 
-## 7. Desarrollo de los modelos
+Etapas del pipeline:
 
-| Modelo | Arquitectura | Parámetros entrenables |
-|---|---|---|
-| **MLP** | Aplana la imagen (64x64x3 = 12.288 valores) → capa densa de 128 neuronas con ReLU → Dropout 0,3 → salida softmax de 5 razas | 1.573.644 |
-| **CNN** | 3 bloques Conv 3x3 + MaxPooling (32, 64 y 128 filtros) → promedio global → capa densa de 64 neuronas → Dropout 0,3 → salida softmax | 101.836 |
-| **Transfer learning** | Imagen 224x224 → **EfficientNetB0 congelada** (ImageNet) → vector de 1.280 números → cabeza entrenada: capa de 128 neuronas, Dropout 0,5, L2 de 1e-4 → softmax | 164.613 (solo la cabeza) |
+1. **Carga de datos:** descarga y lectura de `list.txt` (raza y especie por imagen).
+2. **Partición y validación cruzada:** test separado + 5 folds estratificados sobre desarrollo.
+3. **Preprocesamiento:** imágenes RGB; 64×64 px para MLP y CNN (normalización ajustada solo con entrenamiento) y 224×224 px para EfficientNetB0.
+4. **EDA:** balance de clases, calidad de datos, dimensiones y proporciones.
+5. **Modelos:** MLP, CNN y transfer learning.
+6. **Entrenamiento y validación cruzada** con Early Stopping.
+7. **Optimización de hiperparámetros:** un factor a la vez (learning rate, dropout, aumento de datos); selección por F1 macro medio con regla fijada antes de ejecutar.
+8. **Evaluación final en test** con 5 semillas.
+9. **Auditoría y XAI:** matrices de confusión, métricas por raza, Grad-CAM, prueba de fondo, abstención.
+10. **Comparación final** de los tres modelos y recomendación.
 
-Entrenamiento común: entropía cruzada, optimizador Adam, lotes de 32 imágenes y Early Stopping con restauración de la mejor época. Como la base del transfer learning está congelada, sus características se calculan una sola vez y solo se entrena la cabeza.
+---
+
+## 4. Modelos
+
+| Modelo | Entrada | Descripción | Parámetros |
+|---|---|---|---|
+| **MLP** | 64×64×3 | Aplana la imagen (12.288 valores) → Dense 128 (ReLU) → Dropout 0,3 → Softmax (5) | 1.573.644 |
+| **CNN** | 64×64×3 | 3 bloques Conv 3×3 + MaxPool (32, 64, 128 filtros) → Global Average Pooling → Dense 64 → Dropout 0,3 → Softmax (5). Configuración elegida: **sin aumento de datos**, lr = 0,001 | 101.836 |
+| **Transfer learning** | 224×224×3 | EfficientNetB0 (ImageNet, **congelada**) extrae un vector de 1.280 valores; solo se entrena la cabeza de clasificación | — |
+
+Entrenamiento: entropía cruzada, optimizador Adam, lotes de 32 imágenes, Early Stopping sobre la pérdida de validación.
 
 ![Cómo funciona el transfer learning](images/21_como_funciona_transfer_learning.png)
 
-## 8. Optimización de hiperparámetros y técnicas aplicadas
+---
 
-Se varió **un factor a la vez** y se eligió por F1 medio en validación cruzada (si había configuraciones a menos de 0,01, la de menor desviación).
+## 5. Resultados
 
-| Modelo | Factores variados | Configuración elegida | F1 en validación cruzada |
-|---|---|---|---|
-| MLP | learning rate, neuronas, Dropout, aumento | `MLP_lr1e-3` | 0,407 ± 0,039 |
-| CNN | learning rate, Dropout, aumento | `CNN_sin_aumento` | 0,475 ± 0,058 |
-| Transfer learning | Dropout y capa oculta | `TL_dropout0.5` | 0,904 ± 0,015 |
+### Validación cruzada (5 folds)
 
-### ¿Qué técnica de regularización fue más efectiva?
-
-| Técnica | MLP | CNN | Lectura |
-|---|---|---|---|
-| Aumento de datos | Ayuda (F1 0,359 → 0,387) | Perjudica (quitarlo sube el F1 de 0,386 a 0,475) | Mayor efecto, pero depende de la arquitectura |
-| Early Stopping | Efecto marginal | Útil: evita que la pérdida de validación suba de 1,24 a 1,72 | Más útil en la CNN |
-| Dropout | Efecto modesto | Efecto modesto | 0,3 fue el mejor en ambas |
-| L2 (1e-4) | +0,013 | +0,009 | Efecto pequeño |
-| Batch Normalization | +0,023 | −0,092 | Depende de la arquitectura (resultado exploratorio) |
-
-La mayor mejora de generalización no vino de una técnica de regularización, sino del **transfer learning**: la caída entre validación cruzada y prueba fue de 0,031 en el transfer learning y de 0,099 en la CNN.
-
-## 9. Evaluación de resultados
-
-### Hallazgo central: la CNN rinde igual que la MLP, pero es mucho más inestable
-
-| Validación cruzada (base) | F1 macro |
+| Configuración | F1 macro |
 |---|---|
-| MLP | 0,387 ± 0,022 |
-| CNN | 0,386 ± 0,079 |
+| MLP base | 0,387 ± 0,022 |
+| CNN base | 0,386 ± 0,079 |
+| MLP elegida (`MLP_lr1e-3`) | 0,407 ± 0,039 |
+| CNN elegida (`CNN_sin_aumento`) | 0,475 ± 0,058 |
 
-El promedio es el mismo, pero la CNN varía **3,6 veces más** entre folds (de 0,262 a 0,467). En prueba ocurre lo mismo (0,053 contra 0,013). Con unas 125 imágenes por raza, una CNN entrenada desde cero depende demasiado de qué imágenes le tocan.
+El aumento de datos ayudó a la MLP, pero perjudicó a la CNN. L2 cambió poco y Batch Normalization tuvo efectos opuestos según el modelo (experimento exploratorio, una semilla).
 
-![Dispersión de los tres modelos](images/09_comparacion_dispersion_tres_modelos.png)
+![Curvas de aprendizaje del transfer learning](images/07_transfer_learning_curvas_cv.png)
 
-### Resultados en el conjunto de prueba (138 imágenes, 5 semillas)
+### Evaluación final en test (138 imágenes, promedio ± desv. estándar en 5 semillas)
 
-| Modelo | F1 macro | Accuracy | ROC-AUC | Recall mínimo |
-|---|---|---|---|---|
-| MLP | 0,376 ± 0,013 | 0,378 ± 0,013 | 0,704 ± 0,018 | 0,259 ± 0,045 |
-| CNN | 0,376 ± 0,053 | 0,386 ± 0,046 | 0,742 ± 0,022 | 0,206 ± 0,075 |
-| **Transfer learning** | **0,873 ± 0,013** | **0,874 ± 0,013** | **0,984 ± 0,004** | **0,764 ± 0,036** |
+| Modelo | F1 macro | Accuracy | ROC-AUC | Recall mínimo | ¿Cumple KPIs? |
+|---|---|---|---|---|---|
+| MLP | 0,376 ± 0,013 | 0,378 ± 0,013 | 0,704 ± 0,018 | 0,259 ± 0,045 | F1: no · Recall: sí |
+| CNN | 0,376 ± 0,053 | 0,386 ± 0,046 | 0,742 ± 0,022 | 0,206 ± 0,075 | F1: no · Recall: sí (justo) |
+| **Transfer learning (EfficientNetB0)** | **0,873 ± 0,013** | **0,874 ± 0,013** | **0,984 ± 0,004** | **0,764** (promedio) | **Sí, en las 5 semillas** |
 
-El transfer learning cumple ambos KPIs en las 5 semillas. La diferencia de casi 0,50 en F1 es mucho mayor que el error de medición de un test de 138 imágenes (unos 0,03). Los valores de la MLP y la CNN provienen de la corrida completa del EP3 (secciones 9, 10 y 14 del notebook).
-
-### Evidencia de funcionamiento
-
-El prototipo (`predecir_imagen`) recibe una fotografía y devuelve las razas más probables con su probabilidad.
-
-![Predicciones sobre imágenes de prueba](images/10_tl_predicciones_prueba.png)
-
-### Análisis de errores
-
-En la semilla 101 el modelo acierta 123 de 138 imágenes. Los errores se concentran en **Birman, Ragdoll y Siamese** (razas de patrón colorpoint); la confusión más frecuente es Birman con Ragdoll, el mismo grupo que ya confundían la MLP y la CNN. También confunde Maine_Coon naranjas con Persian. Se equivoca con mucha confianza (varios errores sobre 93%).
+Con transfer learning, el menor F1 entre semillas fue 0,861 (el mejor, 0,892, en la semilla 101).
 
 ![Matriz de confusión del transfer learning](images/08_transfer_learning_matriz_confusion.png)
 
-![Errores con mayor confianza](images/11_tl_errores_prueba.png)
+![Predicciones sobre imágenes de prueba](images/10_tl_predicciones_prueba.png)
 
-## 10. Conclusiones, limitaciones y recomendaciones para el negocio
+![Errores sobre imágenes de prueba](images/11_tl_errores_prueba.png)
 
-**Conclusiones.**
-1. Con unas 125 imágenes por raza, la MLP y la CNN no alcanzan el KPI (F1 de 0,376); la CNN además es inestable.
-2. El transfer learning con EfficientNetB0 llega a un F1 de 0,873 y cumple ambos KPIs en las 5 semillas.
+---
 
-**Recomendación.** Usar el transfer learning con la cabeza `TL_dropout0.5`, **siempre con revisión humana obligatoria**, porque se equivoca con alta confianza.
+## 6. Auditoría del modelo (MLP y CNN)
 
-**Limitaciones.**
-- La comparación mezcla arquitectura, resolución (224 contra 64 px) y preentrenamiento.
-- El conjunto de prueba es pequeño (138 imágenes) y el transfer learning no usa aumento de datos.
-- No se aplicaron Grad-CAM, la prueba de fondo ni la abstención al transfer learning.
-- El sistema solo conoce 5 razas y no reconoce gatos mestizos ni de otras razas.
-- Los KPIs son umbrales técnicos, no medidos en la clínica.
+- **Errores por raza:** en la CNN, el recall fue 0,25 para Birman y 0,54 para Ragdoll. La CNN predijo Ragdoll en el 32 % de los casos aunque esa raza representa el 20 %, y confundió razas visualmente parecidas.
+- **Atención del modelo (Grad-CAM / saliencia):** el animal ocupa el 49,4 % de la imagen y la atención cayó allí en un 54,0 % (CNN) y 52,4 % (MLP): apenas más de lo esperable si se mirara toda la imagen por igual. Grad-CAM no demuestra causalidad.
+- **Prueba de fondo:** usando solo el fondo, la accuracy fue 0,235 (MLP) y 0,245 (CNN), cerca del azar (0,20). No hay evidencia clara de que dependan del fondo como atajo.
+- **Uso responsable (abstención):** respondiendo solo la mitad de los casos, la accuracy sube a 0,429 (MLP) y 0,443 (CNN). La mejora es limitada y se requiere confirmación humana.
 
-**Siguientes pasos.** Afinar (*fine-tuning*) las últimas capas de la red preentrenada, aplicar aumento de datos con el modelo preentrenado, auditar con Grad-CAM, calibrar las probabilidades, agregar una clase "otra / mestizo" y evaluar con un conjunto de prueba externo.
+---
 
-## 11. Trazabilidad
+## 7. Conclusiones
 
-| Etapa | Qué se hizo |
-|---|---|
-| EP1 | MLP sobre 5 razas de gatos balanceadas (línea base) |
-| EP2 | CNN comparada con la MLP |
-| EP3 | Pipeline integrado: validación cruzada, regularización, auditoría y explicabilidad |
-| EFT | Se aplicó la retroalimentación: (1) la dispersión de la CNN al frente de la conclusión, (2) transfer learning con EfficientNetB0, (3) cifras del dataset por partición. Además, predicciones sobre imágenes de prueba y análisis de errores |
+- Se construyó un pipeline integrado que cubre preparación de datos, modelado, validación, optimización, evaluación final y auditoría.
+- Con imágenes de 64×64 y modelos entrenados desde cero, **MLP y CNN no alcanzan el KPI de F1 ≥ 0,40** en test (ambas 0,376); clasificar razas parecidas es difícil con pocos datos.
+- **El transfer learning con EfficientNetB0 mejora el desempeño de forma muy marcada** (F1 macro 0,873) y cumple ambos KPIs en las cinco semillas.
+- Aun así, el sistema debe usarse como **apoyo**, con confirmación humana ante dudas.
 
-## 12. Estructura del repositorio
+### Limitaciones
+
+- Conjunto de prueba pequeño (138 imágenes): una sola imagen mueve el recall de una raza cerca de 3 puntos.
+- La búsqueda de hiperparámetros usó una semilla y los mismos folds de selección; las diferencias no se sometieron a pruebas inferenciales.
+- Los resultados de MLP y CNN provienen de la corrida completa de la EP3; las secciones de transfer learning se ejecutaron después, con las mismas particiones, semillas y folds. Otros entornos pueden producir variaciones.
+- Solo se trabajó con 5 de las 37 razas del dataset y 184 imágenes por raza.
+
+---
+
+## 8. Estructura del repositorio
 
 ```
 eft-razas-gatos/
-├── README.md
+├── data/                  # Instrucciones del dataset (se descarga automáticamente)
+├── images/                # Figuras generadas por el notebook
+├── models/                # Modelos entrenados (.keras)
 ├── notebooks/
-│   └── EFT_Pipeline_Razas_Gatos.ipynb   # notebook ejecutable con el desarrollo completo
-├── data/
-│   └── README.md                        # el dataset se descarga automáticamente
-├── models/                              # modelos guardados (.keras)
-├── images/                              # figuras generadas por el notebook
-└── resultados/                          # tablas de resultados (.csv)
+│   └── EFT_Pipeline_Razas_Gatos.ipynb
+├── resultados/            # Tablas CSV y características exportadas
+├── .gitignore
+├── README.md
+└── requirements.txt
 ```
 
-## 13. Cómo reproducir
+---
 
-1. Abrir el notebook en Google Colab (botón de arriba) con el repositorio como directorio de trabajo.
-2. Ejecutar las celdas en orden. El dataset se descarga solo.
-3. La corrida completa (validación cruzada y búsquedas de la MLP y la CNN) tarda varias horas en CPU. Las secciones del transfer learning (6.1 y 7b) tardan unos minutos, porque las características de EfficientNetB0 se calculan una sola vez y se guardan en `resultados/`.
-4. Los resultados de la MLP y la CNN que se usan en la comparación final se tomaron de la corrida completa del EP3 y están marcados como valores de referencia en el notebook (sección 14.1c).
+## 9. Cómo ejecutarlo
 
-Entorno de referencia: Python 3.13, TensorFlow 2.21. Semillas fijas (2604 y 101 a 105); otros entornos pueden producir pequeñas variaciones.
+### Requisitos
+
+- Python 3.10 o superior (el notebook se ejecutó con Python 3.13 y TensorFlow 2.21).
+- Conexión a internet (descarga del dataset y de los pesos de ImageNet).
+- Se recomienda GPU para el transfer learning; el entrenamiento completo de MLP y CNN en CPU es costoso (varias horas en total).
+
+### Pasos
+
+```bash
+# 1. Clonar el repositorio
+git clone https://github.com/<usuario>/eft-razas-gatos.git
+cd eft-razas-gatos
+
+# 2. (Opcional) crear un entorno virtual
+python -m venv .venv
+source .venv/bin/activate        # En Windows: .venv\Scripts\activate
+
+# 3. Instalar dependencias
+pip install -r requirements.txt
+
+# 4. Abrir el notebook y ejecutar todas las celdas en orden
+jupyter notebook notebooks/EFT_Pipeline_Razas_Gatos.ipynb
+```
+
+También puede abrirse en **Google Colab** o **GitHub Codespaces**.
+
+### Dónde queda cada cosa
+
+- **Dataset:** se descarga a `data/oxford_pets/` (en Colab, a `/content/oxford_pets`). Para cambiar la ubicación, define la variable de entorno `OXFORD_PETS_DIR`.
+- **Figuras:** `images/` · **Modelos:** `models/` · **Tablas y características:** `resultados/`.
+- **Checkpoint opcional:** si existe uno compatible, el notebook reanuda resultados en lugar de volver a entrenar. Se puede indicar la carpeta con `EP3_BACKUP_DIR`.
+
+### Reproducibilidad
+
+| Elemento | Valor |
+|---|---|
+| Semilla de partición y de folds | 2604 |
+| Semillas de evaluación final | 101, 102, 103, 104, 105 |
+| Folds de validación cruzada | 5 (estratificados) |
+
+---
+
+## 10. Dependencias
+
+Ver [`requirements.txt`](requirements.txt): TensorFlow ≥ 2.16, NumPy, pandas, SciPy, scikit-learn, Matplotlib, Seaborn, Pillow e IPython.
+
+---
+
+## 11. Referencias
+
+- Parkhi, O. M., Vedaldi, A., Zisserman, A., Jawahar, C. V. (2012). *Cats and Dogs*. IEEE CVPR. Dataset Oxford-IIIT Pet: https://www.robots.ox.ac.uk/~vgg/data/pets/
+- Tan, M., Le, Q. (2019). *EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks*. ICML.
+- Documentación de TensorFlow / Keras: https://www.tensorflow.org/

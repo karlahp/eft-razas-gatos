@@ -1,3 +1,13 @@
 data/*
 !data/README.md
 .ipynb_checkpoints/
+
+# Modelos y archivos pesados generados
+models/*
+!models/README.md
+resultados/*.npz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
